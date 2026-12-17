@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CrashLink — Responder Dashboard</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="css/style.css" />
+  <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <i data-lucide="shield-alert"></i>
+      <h1>CrashLink</h1>
+      <span class="badge-demo">DEMO MODE</span>
+    </div>
+    <div class="status-pill" id="backendStatus">Checking backend...</div>
+  </header>
+
+  <main class="layout">
+    <section class="sidebar">
+      <h2>Active Incidents</h2>
+      <div id="incidentList" class="incident-list">
+        <p class="empty">No active incidents yet.</p>
+      </div>
+    </section>
+
+    <section class="map-panel">
+      <div id="map"></div>
+    </section>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

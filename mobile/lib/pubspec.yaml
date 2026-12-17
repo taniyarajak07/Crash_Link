@@ -1,0 +1,27 @@
+name: crashlink
+description: CrashLink road safety MVP
+publish_to: "none"
+version: 0.1.0+1
+
+environment:
+  sdk: ">=3.2.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  sensors_plus: ^5.0.1
+  geolocator: ^12.0.0
+  flutter_tts: ^4.0.2
+  http: ^1.2.1
+  shared_preferences: ^2.2.3
+  url_launcher: ^6.2.6
+  flutter_local_notifications: ^17.1.2
+  cupertino_icons: ^1.0.6
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
