@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CrashLink — Login / Demo Access</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body class="login-body">
+  <div class="login-container">
+    <div class="login-card">
+      <div class="login-brand">
+        <i data-lucide="shield-alert" class="brand-icon"></i>
+        <h1>CrashLink</h1>
+        <span class="badge-demo">DEMO / TEST ONLY</span>
+      </div>
+      <p class="login-subtitle">Road-Safety & Emergency Coordination MVP</p>
+
+      <form id="loginForm" class="login-form">
+        <div class="form-group">
+          <label for="fullName">Full Name</label>
+          <input type="text" id="fullName" required placeholder="e.g. Taniya Sharma" value="Taniya Sharma (Judge)" />
+        </div>
+
+        <div class="form-group">
+          <label for="phone">Phone Number (Demo)</label>
+          <input type="tel" id="phone" required placeholder="e.g. +91 98765 43210" value="+91 98765 43210" />
+        </div>
+
+        <div class="form-group">
+          <label for="role">User Role</label>
+          <select id="role">
+            <option value="Victim/Driver">🚗 Victim / Driver (Device Owner)</option>
+            <option value="Bystander Volunteer">🤝 Bystander Volunteer (First Aid)</option>
+            <option value="Responder/Hospital">🏥 Responder / Hospital Dispatcher</option>
+          </select>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-full">
+          <i data-lucide="log-in"></i> Launch Dashboard
+        </button>
+      </form>
+
+      <div class="divider"><span>OR</span></div>
+
+      <button id="quickDemoBtn" class="btn btn-warning btn-full">
+        <i data-lucide="zap"></i> Continue as Demo User (Instant)
+      </button>
+
+      <div class="disclaimer-box">
+        <i data-lucide="alert-triangle"></i>
+        <span><strong>DEMO / TEST ONLY</strong> — Not a substitute for real emergency dispatch or official services.</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="auth-footer-theme">
+    <button id="themeToggleBtn" class="btn btn-outline" title="Toggle Light/Dark Mode">
+      <i data-lucide="moon"></i> <span id="themeLabel">Dark Mode</span>
+    </button>
+  </div>
+
+  <script src="js/theme.js"></script>
+  <script>
+    lucide.createIcons();
+
+    function handleLogin(name, phone, role) {
+      const userProfile = { name, phone, role, loggedInAt: new Date().toISOString() };
+      localStorage.setItem('crashlink_user', JSON.stringify(userProfile));
+      window.location.href = 'index.html';
+    }
+
+    document.getElementById('loginForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = document.getElementById('fullName').value.trim();
+      const phone = document.getElementById('phone').value.trim();
+      const role = document.getElementById('role').value;
+      handleLogin(name, phone, role);
+    });
+
+    document.getElementById('quickDemoBtn').addEventListener('click', () => {
+      handleLogin('Taniya (Hackathon Judge)', '+91 99999 88888', 'Responder/Hospital');
+    });
+
+    // If already logged in, show a quick notice or let them jump straight in
+    const existing = localStorage.getItem('crashlink_user');
+    if (existing) {
+      try {
+        const u = JSON.parse(existing);
+        document.getElementById('fullName').value = u.name;
+        document.getElementById('phone').value = u.phone;
+        document.getElementById('role').value = u.role;
+      } catch (err) {}
+    }
+  </script>
+</body>
+</html>
