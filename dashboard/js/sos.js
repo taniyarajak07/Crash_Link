@@ -1,4 +1,4 @@
-// CrashLink SOS / Countdown Modal Service
+// CrashLink SOS / False-Positive Filter Simulation Service
 const SosService = {
   countdownTimer: null,
   timeLeft: 10,
@@ -13,7 +13,6 @@ const SosService = {
   },
 
   openModal(onIncidentCreated) {
-    // Remove existing modal if any
     const existing = document.getElementById('sosModalOverlay');
     if (existing) existing.remove();
 
@@ -36,6 +35,16 @@ const SosService = {
         <h2>Possible Crash Detected!</h2>
         <p class="sos-sub">High deceleration & impact G-forces recorded.</p>
         
+        <!-- False-Positive Demo Selector -->
+        <div class="form-group" style="text-align: left; margin: 4px 0;">
+          <label for="dropFilterSelect" style="font-size:0.75rem;">False-Positive Guard Simulation:</label>
+          <select id="dropFilterSelect" style="font-size:0.8rem; padding:6px;">
+            <option value="PASS">🚨 Real Crash (Pass Filter)</option>
+            <option value="IGNORED_DROP">📱 IGNORED_DROP (Phone Drop / Toss)</option>
+            <option value="SECONDARY_COLLISION_GUARD">🛡️ SECONDARY_COLLISION_GUARD (Low G Pothole)</option>
+          </select>
+        </div>
+
         <div class="countdown-timer-display" id="sosCountdownNumber">10</div>
         <p class="countdown-instruction">tap <strong>I'M OK</strong> to cancel emergency dispatch</p>
 
@@ -62,7 +71,7 @@ const SosService = {
       if (this.timeLeft <= 0) {
         clearInterval(this.countdownTimer);
         this.closeModal();
-        this.triggerEmergency(onIncidentCreated);
+        this.evaluateAndDispatch(onIncidentCreated);
       }
     }, 1000);
 
@@ -76,7 +85,7 @@ const SosService = {
     document.getElementById('sosTriggerNowBtn').addEventListener('click', () => {
       clearInterval(this.countdownTimer);
       this.closeModal();
-      this.triggerEmergency(onIncidentCreated);
+      this.evaluateAndDispatch(onIncidentCreated);
     });
   },
 
@@ -85,10 +94,25 @@ const SosService = {
     if (overlay) overlay.remove();
   },
 
-  triggerEmergency(onIncidentCreated) {
+  evaluateAndDispatch(onIncidentCreated) {
+    const filterSelect = document.getElementById('dropFilterSelect');
+    const filterStatus = filterSelect ? filterSelect.value : 'PASS';
+
+    if (filterStatus === 'IGNORED_DROP') {
+      VoiceService.speak("Phone drop detected. False-positive filter ignored dispatch.");
+      this.showToast("📱 IGNORED_DROP: Phone drop detected. False alarm filtered out automatically.", "info");
+      return;
+    }
+
+    if (filterStatus === 'SECONDARY_COLLISION_GUARD') {
+      VoiceService.speak("Secondary collision guard active. Minor jolt ignored.");
+      this.showToast("🛡️ SECONDARY_COLLISION_GUARD: Minor jolt filtered out.", "info");
+      return;
+    }
+
+    // Otherwise PASS
     VoiceService.speak("Emergency dispatch initiated. Critical crash alert broadcasted.");
     
-    // Create new simulated incident
     const newInc = {
       id: "INC-" + Math.floor(1050 + Math.random() * 900),
       location: "Mount Road, T. Nagar Junction, Chennai",
@@ -98,23 +122,66 @@ const SosService = {
       severity_level: "CRITICAL",
       severity_score: 95,
       status: "active",
-      user: { name: "Taniya Sharma", blood_group: "O+", contacts: ["+91-98765-43210"] },
-      sensor_summary: { peak_g: 6.8, gyro_peak: 410, speed_before: 78, speed_after: 0, stillness: "Yes" },
-      reasons: ["Extreme impact (>6.5g)", "Sudden stop from 78 km/h", "Driver unresponsive"],
+      drop_filter_status: "PASS",
+      severity_factors: [
+        "Base impact 68 (Extreme deceleration)",
+        "High-speed corridor +17",
+        "Night hours +10"
+      ],
+      sensor_summary: {
+        peak_g: 6.8,
+        gyro_peak: 410,
+        speed_before: 78,
+        speed_after: 0,
+        post_impact_stillness: "Yes (99.1% confidence)"
+      },
+      golden_hour_timeline: {
+        T0: { time: "T+00s", label: "Impact Detected by Sensor", completed: true },
+        T12_alert: { time: "T+12s", label: "Automated SMS / Push Dispatched", completed: true },
+        T25_beacon: { time: "T+25s", label: "Bystander Beacon (1km Radius Broadcast)", completed: true },
+        T40_volunteer: { time: "T+40s", label: "Volunteer Acknowledged & En Route", completed: true },
+        T60_hospital: { time: "T+60s", label: "Trauma Hospital Pre-Alert Sent", completed: true },
+        T120_ambulance: { time: "T+120s", label: "Ambulance Dispatched (ETA 5 min)", completed: true }
+      },
+      user: {
+        name: "Taniya Sharma",
+        blood_group: "O+",
+        contacts: ["+91 98765 43210 (Spouse)"],
+        good_samaritan_note: "Protected under Good Samaritan Law."
+      },
       alerts: [
-        { channel: "SMS", recipient: "+91-98765-43210", status: "Delivered" },
-        { channel: "Push", recipient: "All Responders & Hospitals", status: "Delivered" }
+        { channel: "SMS", recipient: "+91 98765 43210", status: "Delivered", sms_fallback_used: true },
+        { channel: "Push", recipient: "Responder Hub & Hospitals", status: "Delivered", sms_fallback_used: false }
       ],
       responders: [
-        { name: "Volunteer Priya (First Aid)", status: "Dispatched", eta: "2 min" },
-        { name: "Volunteer Arjun (CPR)", status: "En Route", eta: "4 min" }
+        { name: "Volunteer Ravi", role_tag: "FIRST_AID", status: "Dispatched", eta: "2 min", privacy_stage: "EXACT" }
       ],
-      hospital: { name: "Govt. General Hospital", prealertSent: true, eta: "7 min" },
-      ambulance: { unit: "AMB-03", eta: "5 min", route: [[13.0418, 80.2341], [13.050, 80.240], [13.065, 80.255]] },
+      hospital: {
+        name: "Govt. General Hospital Trauma Center",
+        capabilities: ["TRAUMA_LEVEL_1", "CT_SCAN", "BLOOD_BANK", "NEUROSURGERY"],
+        prealertSent: true,
+        eta: "7 min",
+        readiness: {
+          trauma_bay: true,
+          ct_standby: true,
+          blood_bank: true
+        }
+      },
+      ambulance: {
+        unit: "AMB-03",
+        eta: "5 min",
+        route: [
+          [13.0418, 80.2341],
+          [13.0500, 80.2400],
+          [13.0650, 80.2550]
+        ],
+        handover_pin_expired: false
+      },
       audit: [
-        "SOS Countdown expired / triggered manually",
-        "Critical emergency broadcast dispatched",
-        "SMS & WhatsApp alerts sent to emergency contacts"
+        "T+00s: SOS countdown expired / triggered manually",
+        "T+05s: False-positive filter status: PASS",
+        "T+12s: SMS payload dispatched with coordinates",
+        "T+25s: Multi-hop Bystander Beacon broadcasted"
       ]
     };
 

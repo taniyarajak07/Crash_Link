@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CrashLink — Emergency Coordination Dashboard</title>
+  <title>CrashLink v2 — Responder Hub & Emergency Coordination</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="css/style.css" />
   <script src="https://unpkg.com/lucide@latest"></script>
@@ -34,6 +34,10 @@
         </button>
       </div>
 
+      <a href="bystander.html" class="btn btn-outline" title="Switch to Bystander Beacon View">
+        <i data-lucide="users"></i> <span>Bystander View</span>
+      </a>
+
       <button id="sosTriggerBtn" class="btn btn-danger btn-pulse" title="Trigger SOS Crash Simulation">
         <i data-lucide="alert-octagon"></i> SOS / I'm OK
       </button>
@@ -55,7 +59,7 @@
   <!-- MAIN LAYOUT -->
   <main class="layout">
     <!-- LEFT: Incident List -->
-    <section class="sidebar" id="sidebarSection">
+    <section class="sidebar mobile-active" id="sidebarSection">
       <div class="sidebar-header">
         <h2>Incidents & Dispatches</h2>
         <div class="tabs">
@@ -84,32 +88,28 @@
     <section class="detail-panel" id="detailPanel">
       <div class="empty-detail">
         <i data-lucide="map-pin"></i>
-        <p>Select an incident to view live telemetry, sensors & emergency dispatch</p>
+        <p>Select an incident to view live telemetry, Golden-Hour timeline & hospital pre-alert</p>
       </div>
     </section>
   </main>
 
   <!-- MOBILE BOTTOM NAVIGATION -->
   <nav class="mobile-bottom-nav" id="mobileBottomNav">
-    <button class="nav-tab active" data-target="mapSection" data-tab-name="map">
-      <i data-lucide="map"></i>
-      <span>Map</span>
-    </button>
-    <button class="nav-tab" data-target="sidebarSection" data-tab-name="incidents">
+    <button class="nav-tab active" data-target="sidebarSection" data-tab-name="incidents">
       <i data-lucide="list"></i>
       <span>Incidents</span>
     </button>
-    <button class="nav-tab" data-target="detailPanel" data-tab-name="detail">
-      <i data-lucide="file-text"></i>
-      <span>Details</span>
+    <button class="nav-tab" data-target="mapSection" data-tab-name="map">
+      <i data-lucide="map"></i>
+      <span>Map</span>
     </button>
-    <button class="nav-tab" data-target="profileSection" data-tab-name="profile">
-      <i data-lucide="user"></i>
-      <span>Profile</span>
+    <button class="nav-tab" data-target="detailPanel" data-tab-name="detail">
+      <i data-lucide="activity"></i>
+      <span>Detail</span>
     </button>
   </nav>
 
-  <!-- Scripts -->
+  <!-- LEAFLET, LUCIDE & CORE JS -->
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="js/mockData.js"></script>
   <script src="js/theme.js"></script>

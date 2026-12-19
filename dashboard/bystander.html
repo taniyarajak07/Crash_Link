@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CrashLink v2 — Bystander Beacon & Volunteer Hub</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="css/style.css" />
+  <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body class="bystander-body">
+  <!-- TOPBAR -->
+  <header class="topbar">
+    <div class="brand">
+      <i data-lucide="users"></i>
+      <h1>CrashLink Bystander Beacon</h1>
+      <span class="badge-demo">VOLUNTEER MODE</span>
+    </div>
+
+    <div class="topbar-center-info">
+      <span class="user-role-badge" id="userRoleBadge">Volunteer Ravi (First Aid)</span>
+    </div>
+
+    <div class="topbar-right">
+      <a href="index.html" class="btn btn-outline" title="Switch to Responder Hub">
+        <i data-lucide="layout-dashboard"></i> <span>Responder Hub</span>
+      </a>
+
+      <button id="themeToggleBtn" class="btn btn-outline" title="Toggle Light/Dark Mode">
+        <i data-lucide="moon"></i> <span id="themeLabel">Dark</span>
+      </button>
+
+      <button id="logoutBtn" class="btn btn-outline" title="Logout">
+        <i data-lucide="log-out"></i> Logout
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN CONTAINER -->
+  <div class="bystander-container">
+    <div class="privacy-banner">
+      <i data-lucide="shield-check"></i>
+      <div>
+        <strong>Privacy-Preserving Multi-Hop Beacon:</strong> Exact coordinates are masked (~200m blur zone) until you complete the mandatory <strong>Scene Safety Gate</strong> checklist. Protected under Good Samaritan Law.
+      </div>
+    </div>
+
+    <!-- Active Incident Bystander Card -->
+    <div class="section-box">
+      <div style="display: flex; justify-content: space-between; align-items: center;">
+        <h4><i data-lucide="alert-octagon" style="color:var(--sev-critical)"></i> Incoming Emergency Beacon: <span id="bystanderIncId">INC-1042</span></h4>
+        <span class="sev-badge CRITICAL" id="bystanderSevBadge">CRITICAL (92)</span>
+      </div>
+      <p id="bystanderLocationText" style="font-size: 0.9rem; font-weight: 600;">Area: Anna Salai, Guindy Corridor (~200m Privacy Zone)</p>
+      <div class="sms-fallback-box" id="bystanderPayloadPreview">
+        Payload: CRASHLINK|lat:13.0067|lng:80.2206|sev:CRITICAL|ts:1710000000|uid:ARUN_K
+      </div>
+
+      <!-- Bystander Map Container -->
+      <div id="bystanderMap" style="width: 100%; height: 260px; border-radius: 8px; border: 1px solid var(--border-color);"></div>
+
+      <!-- Action Buttons -->
+      <div style="display: flex; gap: 10px; margin-top: 8px; flex-wrap: wrap;">
+        <button id="acceptBeaconBtn" class="btn btn-primary" style="flex: 2;">
+          <i data-lucide="check-circle"></i> Accept Beacon & Complete Safety Gate
+        </button>
+        <button id="onMyWayBtn" class="btn btn-warning" style="flex: 1;" disabled>
+          <i data-lucide="navigation"></i> On My Way
+        </button>
+        <button id="onSceneBtn" class="btn btn-success" style="flex: 1;" disabled>
+          <i data-lucide="map-pin"></i> On Scene
+        </button>
+        <button id="escalateBtn" class="btn btn-danger" style="flex: 1;" disabled>
+          <i data-lucide="phone-call"></i> Need More Help (Expand Radius)
+        </button>
+      </div>
+    </div>
+
+    <!-- Nearest AED & First Aid Kit Card -->
+    <div class="section-box">
+      <h4><i data-lucide="cross"></i> Nearest Registered AED & Trauma Kit</h4>
+      <p style="font-size: 0.85rem;" id="nearestAedText">Guindy Metro Station Exit 2 (Distance: 320m) — Automated Defibrillator & Bleeding Control Pack available.</p>
+    </div>
+
+    <!-- Volunteer Profile & Skills -->
+    <div class="section-box">
+      <h4><i data-lucide="award"></i> Volunteer Skill Badges</h4>
+      <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px;">
+        <span class="sev-badge" style="background:var(--accent-purple)">FIRST_AID</span>
+        <span class="sev-badge" style="background:var(--accent-purple)">CPR</span>
+        <span class="sev-badge" style="background:var(--accent-purple)">BLEEDING_CONTROL</span>
+        <span class="sev-badge" style="background:var(--accent-blue)">AED_CARRIER</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- LEAFLET & LUCIDE -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="js/mockData.js"></script>
+  <script src="js/theme.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/voice.js"></script>
+  <script src="js/bystander.js"></script>
+</body>
+</html>

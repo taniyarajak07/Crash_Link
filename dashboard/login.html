@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CrashLink — Login / Demo Access</title>
+  <title>CrashLink v2 — Login / Demo Access</title>
   <link rel="stylesheet" href="css/style.css" />
   <script src="https://unpkg.com/lucide@latest"></script>
 </head>
@@ -15,7 +15,7 @@
         <h1>CrashLink</h1>
         <span class="badge-demo">DEMO / TEST ONLY</span>
       </div>
-      <p class="login-subtitle">Road-Safety & Emergency Coordination MVP</p>
+      <p class="login-subtitle">Pre-Ambulance Blind Spot & Multi-Hop Bystander Beacon MVP</p>
 
       <form id="loginForm" class="login-form">
         <div class="form-group">
@@ -32,25 +32,30 @@
           <label for="role">User Role</label>
           <select id="role">
             <option value="Victim/Driver">🚗 Victim / Driver (Device Owner)</option>
-            <option value="Bystander Volunteer">🤝 Bystander Volunteer (First Aid)</option>
+            <option value="Bystander Volunteer" selected>🤝 Bystander Volunteer (First Aid / CPR)</option>
             <option value="Responder/Hospital">🏥 Responder / Hospital Dispatcher</option>
           </select>
         </div>
 
         <button type="submit" class="btn btn-primary btn-full">
-          <i data-lucide="log-in"></i> Launch Dashboard
+          <i data-lucide="log-in"></i> Launch CrashLink v2
         </button>
       </form>
 
-      <div class="divider"><span>OR</span></div>
+      <div class="divider"><span>OR QUICK DEMO</span></div>
 
-      <button id="quickDemoBtn" class="btn btn-warning btn-full">
-        <i data-lucide="zap"></i> Continue as Demo User (Instant)
-      </button>
+      <div style="display: flex; gap: 8px;">
+        <button id="quickResponderBtn" class="btn btn-warning" style="flex: 1;">
+          <i data-lucide="layout-dashboard"></i> Responder Hub
+        </button>
+        <button id="quickBystanderBtn" class="btn btn-success" style="flex: 1;">
+          <i data-lucide="users"></i> Bystander Beacon
+        </button>
+      </div>
 
       <div class="disclaimer-box">
         <i data-lucide="alert-triangle"></i>
-        <span><strong>DEMO / TEST ONLY</strong> — Not a substitute for real emergency dispatch or official services.</span>
+        <span><strong>DEMO / TEST ONLY</strong> — Protected under Good Samaritan Law. Simulated telemetry & emergency dispatch.</span>
       </div>
     </div>
   </div>
@@ -65,10 +70,10 @@
   <script>
     lucide.createIcons();
 
-    function handleLogin(name, phone, role) {
+    function handleLogin(name, phone, role, targetPage = 'index.html') {
       const userProfile = { name, phone, role, loggedInAt: new Date().toISOString() };
       localStorage.setItem('crashlink_user', JSON.stringify(userProfile));
-      window.location.href = 'index.html';
+      window.location.href = targetPage;
     }
 
     document.getElementById('loginForm').addEventListener('submit', (e) => {
@@ -76,14 +81,18 @@
       const name = document.getElementById('fullName').value.trim();
       const phone = document.getElementById('phone').value.trim();
       const role = document.getElementById('role').value;
-      handleLogin(name, phone, role);
+      const target = role.includes('Bystander') ? 'bystander.html' : 'index.html';
+      handleLogin(name, phone, role, target);
     });
 
-    document.getElementById('quickDemoBtn').addEventListener('click', () => {
-      handleLogin('Taniya (Hackathon Judge)', '+91 99999 88888', 'Responder/Hospital');
+    document.getElementById('quickResponderBtn').addEventListener('click', () => {
+      handleLogin('Dr. Ramesh (Dispatcher)', '+91 99999 88888', 'Responder/Hospital', 'index.html');
     });
 
-    // If already logged in, show a quick notice or let them jump straight in
+    document.getElementById('quickBystanderBtn').addEventListener('click', () => {
+      handleLogin('Volunteer Ravi', '+91 99000 11111', 'Bystander Volunteer', 'bystander.html');
+    });
+
     const existing = localStorage.getItem('crashlink_user');
     if (existing) {
       try {
