@@ -4,7 +4,9 @@ from time import time
 
 from fastapi.testclient import TestClient
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
+from app.track_b.common import distance
 from app.track_b.demo_db import Audit, Incident, Invitation
 from app.track_b_demo import create_app
 
@@ -25,7 +27,7 @@ class BeaconTests(unittest.TestCase):
         return self.client.post(
             f"/api/responders/{person}/respond",
             headers={"X-Demo-Key": "demo-" + person},
-            json={"incident_id": incident, "action": action},
+            json={"incident_id": incident, "action": action, "scene_safety_checked": action == "accept"},
         )
 
     def inbox(self, person="R1"):
@@ -36,12 +38,20 @@ class BeaconTests(unittest.TestCase):
     def test_two_volunteers_and_location_privacy(self):
         self.assertEqual(self.dispatch(limit=2).json()["notified"], ["R1", "R2"])
         first = self.inbox()
-        self.assertEqual(first["location"], {"lat": 13.01, "lng": 80.22})
+        point = first["location"]
+        km = distance(13.0067, 80.2206, point["lat"], point["lng"])
+        self.assertTrue(0.165 <= km <= 0.235, km)
+        self.assertEqual(point, self.inbox()["location"])
+        self.assertEqual(point, self.inbox("R2")["location"])
         self.assertEqual(first["supplies"], [])
         self.assertEqual(first["precision"], "approximate")
         self.assertTrue(first["checklist"])
+        self.assertIn("Good Samaritan", first["good_samaritan_note"])
+        self.assertFalse(first["scene_safety_checked"])
         self.assertEqual(self.reply(action="arrived").status_code, 409)
         accepted = self.reply().json()
+        self.assertTrue(accepted["scene_safety_checked"])
+        self.assertEqual(self.inbox(), accepted)
         self.assertEqual(accepted["location"], {"lat": 13.0067, "lng": 80.2206})
         self.assertEqual({p["kind"] for p in accepted["supplies"]}, {"AED", "first_aid_kit"})
         self.assertEqual(accepted, self.reply().json())
@@ -53,6 +63,84 @@ class BeaconTests(unittest.TestCase):
             actions = list(db.scalars(select(Audit.action)))
             self.assertIn("beacon.view.approximate", actions)
             self.assertIn("beacon.view.exact", actions)
+
+    def test_accept_requires_literal_true_even_on_replay(self):
+        self.dispatch(limit=1)
+        url = "/api/responders/R1/respond"
+        key = {"X-Demo-Key": "demo-R1"}
+        body = {"incident_id": "INC-1042", "action": "ACCEPT"}
+        for fields in [{}, *[{"scene_safety_checked": v} for v in (False, "true", 1, None)]]:
+            denied = self.client.post(url, headers=key, json=body | fields)
+            self.assertEqual(denied.status_code, 422)
+            self.assertNotIn("13.0067", denied.text)
+            self.assertEqual(self.inbox()["status"], "offered")
+        accepted = self.client.post(url, headers=key, json=body | {"scene_safety_checked": True})
+        self.assertEqual(accepted.json()["precision"], "exact")
+        self.assertEqual(self.client.post(url, headers=key, json=body).status_code, 422)
+        with self.app.state.sessions() as db:
+            self.assertTrue(db.get(Invitation, ("INC-1042", "R1")).scene_safety_checked)
+
+    def test_db_rejects_unsafe_acceptance(self):
+        self.dispatch(limit=1)
+        with self.assertRaises(IntegrityError), self.app.state.sessions.begin() as db:
+            db.get(Invitation, ("INC-1042", "R1")).status = "accepted"
+        self.assertEqual(self.inbox()["precision"], "approximate")
+
+    def test_coordinates_and_escalation(self):
+        path = "/api/responders/nearby?lat=13.0067&lng=80.2206"
+        local = self.client.get(path, headers=OPS).json()
+        self.assertEqual(local["radius_km"], 1)
+        self.assertEqual([p["responder_id"] for p in local["responders"]], ["R1", "R2", "R3"])
+        for person in local["responders"]:
+            self.assertFalse({"lat", "lng", "location", "responder_key"} & person.keys())
+        extra = self.client.get(path + "&radius_km=1&need_more_help=true", headers=OPS).json()
+        self.assertEqual(extra["radius_km"], 3)
+        self.assertEqual(extra["responders"][-1]["responder_id"], "R4")
+        self.assertIsNone(self.inbox())
+        self.assertEqual(self.dispatch(skill="cpr").json()["notified"], ["R1"])
+        sent = self.dispatch(skill="cpr", NEED_MORE_HELP=True).json()
+        self.assertEqual(sent["notified"], ["R4"])
+        self.assertEqual(sent["total_notified"], 2)
+        self.assertEqual(sent["radius_km"], 3)
+        self.assertEqual(self.dispatch(need_more_help=True).json()["total_notified"], 3)
+        self.assertEqual(self.dispatch(need_more_help=True).json()["notified"], [])
+
+    def test_reject_invalid_or_ambiguous_coordinates(self):
+        for query in ("", "lat=13", "lng=80", "lat=nan&lng=80", "lat=13&lng=181",
+                      "incident_id=INC-1042&lat=13&lng=80", "lat=13&lng=80&radius_km=0"):
+            result = self.client.get("/api/responders/nearby?" + query, headers=OPS)
+            self.assertEqual(result.status_code, 422, query)
+
+    def test_role_matching_and_split(self):
+        preferred = self.client.get(SEARCH + "&preferred_role=BLEEDING_CONTROL", headers=OPS)
+        self.assertEqual(preferred.json()["responders"][0]["responder_id"], "R2")
+        sent = self.dispatch().json()
+        self.assertEqual(sent["assignments"], {
+            "R1": "CPR", "R2": "BLEEDING_CONTROL", "R3": "FIRST_AID"
+        })
+        for person, role in sent["assignments"].items():
+            self.assertEqual(self.inbox(person)["role_tag"], role)
+        declined = self.reply(action="decline").json()
+        self.assertIsNone(declined["location"])
+        self.assertEqual(declined["supplies"], [])
+
+    def test_registered_traffic_volunteer_and_withdrawal(self):
+        body = dict(lat=13.007, lng=80.221, skills=["TRAFFIC_CONTROL"],
+                    role_tags=["TRAFFIC_CONTROL"], available=True, consent=True)
+        for bad in ({"consent": 1}, {"role_tags": []}, {"role_tags": ["OTHER"]},
+                    {"role_tags": ["CPR", "CPR"]}):
+            self.assertEqual(self.client.post("/api/responders", json=body | bad).status_code, 422)
+        registered = self.client.post("/api/responders", json=body).json()
+        rid = registered["responder_id"]
+        key = {"X-Demo-Key": registered["responder_key"]}
+        sent = self.dispatch(skill="traffic_control").json()
+        self.assertEqual(sent["assignments"], {rid: "TRAFFIC_CONTROL"})
+        path = "/api/responders/" + rid
+        accept = {"incident_id": "INC-1042", "action": "accept", "scene_safety_checked": True}
+        self.assertEqual(self.client.post(path + "/respond", headers=key, json=accept).status_code, 200)
+        self.client.patch(path, headers=key, json={"available": True, "consent": False})
+        self.assertIsNone(self.client.get(path + "/inbox", headers=key).json()["invitation"])
+        self.assertEqual(self.client.post(path + "/respond", headers=key, json=accept).status_code, 409)
 
     def test_cannot_respond_for_someone_else_or_without_invitation(self):
         self.assertEqual(self.reply().status_code, 404)

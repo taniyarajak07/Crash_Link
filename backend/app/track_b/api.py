@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from app.services import alert_service as sms
@@ -56,9 +56,19 @@ def register(db: DB, data: beacon.Registration) -> beacon.Registered:
 
 @ops.get("/responders/nearby", tags=["Beacon"])
 def nearby_responders(
-    db: DB, incident_id: Id, radius_km: Radius = 3, skill: beacon.Skill | None = None
+    db: DB,
+    lat: Latitude | None = None,
+    lng: Longitude | None = None,
+    radius_km: Radius = 1,
+    need_more_help: bool = False,
+    skill: beacon.Skill | None = None,
+    preferred_role: beacon.RoleTag | None = None,
+    incident_id: Id | None = None,
 ) -> beacon.Candidates:
-    return beacon.candidates(db, incident_id, radius_km, skill)
+    return beacon.candidates(
+        db, incident_id, radius_km, skill, lat=lat, lng=lng,
+        need_more_help=need_more_help, preferred_role=preferred_role,
+    )
 
 
 @ops.post("/incidents/{incident_id}/beacon", tags=["Beacon"])
@@ -82,8 +92,10 @@ def reply(db: DB, person: Person, data: beacon.Reply) -> beacon.Notice:
 
 
 @ops.post("/incidents/{incident_id}/alerts", tags=["SMS"])
-def send_alerts(db: DB, incident_id: Id, data: sms.SendAlerts) -> sms.Outbox:
-    return sms.send(db, incident_id)
+def send_alerts(
+    db: DB, incident_id: Id, data: sms.SendAlerts = Body(default_factory=sms.SendAlerts)
+) -> sms.Outbox:
+    return sms.send(db, incident_id, mode=data.mode)
 
 
 @ops.get("/incidents/{incident_id}/alerts", tags=["SMS"])
@@ -93,9 +105,16 @@ def get_alerts(db: DB, incident_id: Id) -> sms.Outbox:
 
 @ops.get("/hospitals/nearby", tags=["Hospitals"])
 def nearby_hospitals(
-    db: DB, lat: Latitude, lng: Longitude, radius_km: Radius = 10, trauma_only: bool = True
+    db: DB,
+    lat: Latitude,
+    lng: Longitude,
+    radius_km: Radius = 10,
+    required_capability: hospital.CapabilityFilter = None,
+    trauma_only: bool | None = None,
 ) -> hospital.Facilities:
-    return hospital.search(db, lat, lng, radius_km, trauma_only)
+    return hospital.search(
+        db, lat, lng, radius_km, trauma_only, required_capability=required_capability
+    )
 
 
 @ops.post("/hospitals/{hospital_id}/prealert", tags=["Hospitals"])
@@ -111,12 +130,14 @@ def nearby_ambulances(
 
 
 @ops.post("/ambulances/assign", tags=["Ambulances"])
-def assign(db: DB, data: ambulance.Assignment) -> ambulance.Trip:
-    return ambulance.assign(db, data)
+def assign(request: Request, db: DB, data: ambulance.Assignment) -> ambulance.Trip:
+    """Assign the nearest available demo unit unless a specific unit is requested."""
+    return ambulance.assign(db, data, provider=request.app.state.routing_provider)
 
 
 @ops.post("/ambulances/{ambulance_id}/tick", tags=["Ambulances"])
 def tick(db: DB, ambulance_id: Id, data: ambulance.Tick) -> ambulance.Trip:
+    """Advance the stored simulation by 1 to 3600 seconds without rerouting."""
     return ambulance.tick(db, ambulance_id, data.seconds)
 
 

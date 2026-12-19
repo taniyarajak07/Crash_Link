@@ -3,6 +3,7 @@
 from dataclasses import dataclass, field
 from itertools import pairwise
 from math import ceil, isfinite
+from time import time
 from typing import Literal
 
 import httpx
@@ -27,6 +28,8 @@ from app.track_b.demo_db import Ambulance
 
 ORS_URL = "https://api.heigit.org/openrouteservice/v2/directions/driving-car/geojson"
 DEMO_SPEED_KMH = 30
+HANDOVER_TTL_SECONDS = 15 * 60
+DISPATCH_RADIUS_KM = 50
 Point = tuple[float, float]
 
 
@@ -55,6 +58,9 @@ class Trip(Demo):
     position: Position
     route: list[Point]
     route_source: Literal["straight_line", "openrouteservice"]
+    handover_pin_expired: bool = Field(
+        description="DEMO ONLY. Expires on arrival or after 15 real or simulated minutes."
+    )
 
 
 @dataclass(frozen=True)
@@ -64,7 +70,7 @@ class OpenRouteService:
 
     def directions(self, start: Point, end: Point) -> tuple[list[Point], int]:
         # GeoJSON uses longitude first. Inside CrashLink all pairs are latitude first.
-        with httpx.Client(transport=self.transport, timeout=4) as client:
+        with httpx.Client(transport=self.transport, timeout=4, trust_env=False) as client:
             response = client.post(
                 ORS_URL,
                 headers={"Authorization": self.api_key},
@@ -72,13 +78,21 @@ class OpenRouteService:
             )
             response.raise_for_status()
             feature = response.json()["features"][0]
-        duration = float(feature["properties"]["summary"]["duration"])
+        duration = feature["properties"]["summary"]["duration"]
         geometry = feature["geometry"]
-        if geometry["type"] != "LineString" or not isfinite(duration) or duration <= 0:
+        if (
+            geometry["type"] != "LineString"
+            or type(duration) not in (int, float)
+            or not isfinite(duration)
+            or not 0 < duration < 2**63
+        ):
             raise ValueError("Invalid route estimate")
         points = []
         for lng, lat, *_ in geometry["coordinates"]:
-            if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+            if (
+                type(lat) not in (int, float) or type(lng) not in (int, float)
+                or not (-90 <= lat <= 90 and -180 <= lng <= 180)
+            ):
                 raise ValueError("Invalid route coordinate")
             points.append((lat, lng))
         if len(points) < 2:
@@ -100,6 +114,8 @@ def estimate(start: Point, end: Point, provider: OpenRouteService | None = None)
 
 
 def interpolate(route: list[Point], fraction: float) -> Point:
+    if fraction <= 0:
+        return route[0]
     if fraction >= 1:
         return route[-1]
     lengths = [distance(*a, *b) for a, b in pairwise(route)]
@@ -107,7 +123,9 @@ def interpolate(route: list[Point], fraction: float) -> Point:
     for (a, b), length in zip(pairwise(route), lengths, strict=True):
         if length and remaining <= length:
             t = remaining / length
-            return a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
+            # Follow the shorter longitude interval across the antimeridian.
+            delta = (b[1] - a[1] + 180) % 360 - 180
+            return a[0] + (b[0] - a[0]) * t, (a[1] + delta * t + 180) % 360 - 180
         remaining -= length
     return route[-1]
 
@@ -125,6 +143,13 @@ def search(db: Session, lat: float, lng: float, radius: float) -> Fleet:
 
 def _snapshot(unit: Ambulance) -> Trip:
     eta = unit.duration - unit.elapsed
+    # The flag models expiry only. Never issue or expose a real handover credential.
+    expired = (
+        eta == 0
+        or unit.elapsed >= HANDOVER_TTL_SECONDS
+        or unit.pin_expires_at is None
+        or time() >= unit.pin_expires_at
+    )
     return Trip(
         ambulance_id=unit.id,
         incident_id=unit.incident_id,
@@ -133,6 +158,7 @@ def _snapshot(unit: Ambulance) -> Trip:
         position=Position(lat=unit.lat, lng=unit.lng),
         route=unit.route,
         route_source=unit.source,
+        handover_pin_expired=expired,
     )
 
 
@@ -152,13 +178,13 @@ def assign(db: Session, data: Assignment, provider: OpenRouteService | None = No
         unit = next(
             (
                 a
-                for _, a in nearby(db, Ambulance, event.lat, event.lng, 50)
+                for _, a in nearby(db, Ambulance, event.lat, event.lng, DISPATCH_RADIUS_KM)
                 if a.incident_id is None
             ),
             None,
         )
         if unit is None:
-            raise HTTPException(409, "No available ambulance within 50 km")
+            raise HTTPException(409, f"No available ambulance within {DISPATCH_RADIUS_KM} km")
 
     unit.route, unit.duration, unit.source = estimate(
         (unit.lat, unit.lng),
@@ -167,11 +193,14 @@ def assign(db: Session, data: Assignment, provider: OpenRouteService | None = No
     )
     unit.incident_id = event.id
     unit.elapsed = 0
+    unit.pin_expires_at = time() + HANDOVER_TTL_SECONDS
     audit(db, "ambulance.assign", f"{event.id}/{unit.id}")
     return _snapshot(unit)
 
 
 def tick(db: Session, ambulance_id: str, seconds: int) -> Trip:
+    if type(seconds) is not int or not 1 <= seconds <= 3600:
+        raise HTTPException(422, "Tick must advance 1 to 3600 whole seconds")
     unit = lookup(db, Ambulance, ambulance_id)
     if not unit.incident_id:
         raise HTTPException(409, "Assign this ambulance first")
@@ -179,6 +208,9 @@ def tick(db: Session, ambulance_id: str, seconds: int) -> Trip:
     unit.elapsed = min(unit.elapsed + seconds, unit.duration)
     fraction = unit.elapsed / unit.duration if unit.duration else 1
     lat, lng = interpolate(unit.route, fraction)
-    unit.lat, unit.lng = round(lat, 7), round(lng, 7)
+    if unit.elapsed == unit.duration:
+        unit.lat, unit.lng = lat, lng
+    else:
+        unit.lat, unit.lng = round(lat, 7), round(lng, 7)
     audit(db, "ambulance.tick", unit.id)
     return _snapshot(unit)

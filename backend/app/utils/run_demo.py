@@ -3,12 +3,12 @@
 from fastapi.testclient import TestClient
 
 from app.track_b_demo import create_app
+from app.utils.seed_demo import demo_center
 
 SIGNALS = dict(
     impact_g=5.2, speed_drop_kmh=60, rollover=False, local_hour=11, vulnerable_road_user=False
 )
 INCIDENT = {"incident_id": "INC-1042"}
-LOCATION = "?lat=13.0067&lng=80.2206&radius_km=3"
 
 
 def walkthrough(client):
@@ -29,7 +29,10 @@ def walkthrough(client):
     for person in sent["notified"]:
         invite = call("GET", f"responders/{person}/inbox", role=person)["invitation"]
         accepted = call(
-            "POST", f"responders/{person}/respond", INCIDENT | {"action": "accept"}, person
+            "POST",
+            f"responders/{person}/respond",
+            INCIDENT | {"action": "accept", "scene_safety_checked": True},
+            person,
         )
         yield (
             f"{person} | {invite['precision']} location -> {accepted['precision']} after acceptance"
@@ -37,7 +40,9 @@ def walkthrough(client):
         )
     alerts = call("POST", "incidents/INC-1042/alerts", {})
     yield f"SMS | {len(alerts['alerts'])} mock records | no messages sent"
-    facility = call("GET", "hospitals/nearby" + LOCATION)["hospitals"][0]
+    center = demo_center()
+    path = f"hospitals/nearby?lat={center.lat}&lng={center.lng}&radius_km=3"
+    facility = call("GET", path)["hospitals"][0]
     card = call("POST", f"hospitals/{facility['hospital_id']}/prealert", INCIDENT)
     yield f"{facility['name']} | pre-alert {card['status']}"
     unit = call("POST", "ambulances/assign", INCIDENT)
