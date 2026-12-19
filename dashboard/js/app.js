@@ -1,4 +1,4 @@
-// CrashLink v2 Dashboard Core Application Logic (Vanilla JS + Leaflet + Mock Backend)
+// CrashLink v2 Dashboard Core Application Logic (Vanilla JS + MapService + Mock Backend)
 
 document.addEventListener('DOMContentLoaded', () => {
   const user = AuthService.requireAuth();
@@ -15,107 +15,64 @@ document.addEventListener('DOMContentLoaded', () => {
   // State
   let currentFilter = 'active';
   let selectedIncidentId = window.MOCK_DATA.incidents[0] ? window.MOCK_DATA.incidents[0].id : null;
-  let map = null;
-  let markersLayer = null;
-  let routePolyline = null;
-  let privacyCircle = null;
 
-  // Initialize Map
+  // Initialize Map via MapService
   function initMap() {
-    map = L.map('map', { zoomControl: true }).setView([13.0067, 80.2206], 13);
+    MapService.init('map', {
+      onReady: () => {
+        renderMapPins();
+      }
+    });
 
-    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-    const tileUrl = isDark 
-      ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
-      : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+    // Wire Recenter & Fit All Buttons
+    const recenterBtn = document.getElementById('recenterMapBtn');
+    if (recenterBtn) {
+      recenterBtn.addEventListener('click', () => {
+        MapService.recenter();
+        showToast('📍 Recentered map on live GPS / default location', 'info');
+      });
+    }
 
-    L.tileLayer(tileUrl, {
-      maxZoom: 19,
-      attribution: '&copy; OpenStreetMap contributors & CARTO'
-    }).addTo(map);
+    const fitAllBtn = document.getElementById('fitAllMapBtn');
+    if (fitAllBtn) {
+      fitAllBtn.addEventListener('click', () => {
+        const incidents = window.MOCK_DATA.incidents || [];
+        const volunteers = window.MOCK_DATA.volunteerPool || [];
+        const hospitals = window.MOCK_DATA.hospitals || [];
+        const coords = [];
+        incidents.forEach(i => coords.push({ lat: i.lat, lng: i.lng }));
+        volunteers.forEach(v => coords.push({ lat: v.lat, lng: v.lng }));
+        hospitals.forEach(h => coords.push({ lat: h.lat, lng: h.lng }));
+        if (MapService.userLocation) {
+          coords.push({ lat: MapService.userLocation.lat, lng: MapService.userLocation.lng });
+        }
+        MapService.fitBounds(coords);
+        showToast('🗺️ Fitted all incidents and responders on map', 'info');
+      });
+    }
 
-    markersLayer = L.layerGroup().addTo(map);
-    renderMapPins();
+    // Theme toggle listener
+    const themeToggleBtn = document.getElementById('themeToggleBtn');
+    if (themeToggleBtn) {
+      themeToggleBtn.addEventListener('click', () => {
+        setTimeout(() => {
+          const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+          MapService.updateTheme(isDark);
+        }, 50);
+      });
+    }
   }
 
-  // Render Map Pins (Incidents, Hospitals, Volunteers, Privacy Zone, Ambulance Route)
+  // Render Map Pins via MapService
   function renderMapPins() {
-    if (!markersLayer) return;
-    markersLayer.clearLayers();
-    if (routePolyline) {
-      map.removeLayer(routePolyline);
-      routePolyline = null;
-    }
-    if (privacyCircle) {
-      map.removeLayer(privacyCircle);
-      privacyCircle = null;
-    }
-
     const incidents = window.MOCK_DATA.incidents || [];
     const volunteers = window.MOCK_DATA.volunteerPool || [];
     const hospitals = window.MOCK_DATA.hospitals || [];
 
-    // 1. Hospitals (Blue markers)
-    hospitals.forEach(h => {
-      const icon = L.divIcon({
-        className: 'custom-map-pin hospital-pin',
-        html: '<div style="background:#0284c7;color:#fff;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,0.3);font-size:14px;">🏥</div>',
-        iconSize: [28, 28]
-      });
-      L.marker([h.lat, h.lng], { icon }).addTo(markersLayer).bindPopup(`<b>Hospital:</b> ${h.name}<br>Capabilities: ${h.capabilities.join(', ')}`);
-    });
-
-    // 2. Volunteers (Purple markers)
-    volunteers.forEach(v => {
-      const icon = L.divIcon({
-        className: 'custom-map-pin volunteer-pin',
-        html: '<div style="background:#7c3aed;color:#fff;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,0.3);font-size:13px;">🤝</div>',
-        iconSize: [26, 26]
-      });
-      L.marker([v.lat, v.lng], { icon }).addTo(markersLayer).bindPopup(`<b>Volunteer:</b> ${v.name}<br>Skills: ${v.skills.join(', ')}`);
-    });
-
-    // 3. Incidents
-    incidents.forEach(inc => {
-      const isSelected = inc.id === selectedIncidentId;
-      let color = '#16a34a'; // low
-      if (inc.severity_level === 'CRITICAL') color = '#dc2626';
-      else if (inc.severity_level === 'HIGH') color = '#ea580c';
-      else if (inc.severity_level === 'MEDIUM') color = '#d97706';
-
-      const size = isSelected ? 36 : 30;
-      const icon = L.divIcon({
-        className: 'custom-map-pin incident-pin',
-        html: `<div style="background:${color};color:#fff;width:${size}px;height:${size}px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 4px 12px rgba(0,0,0,0.4);font-weight:bold;font-size:12px;">🚨</div>`,
-        iconSize: [size, size]
-      });
-
-      const marker = L.marker([inc.lat, inc.lng], { icon }).addTo(markersLayer);
-      marker.on('click', () => {
-        selectIncident(inc.id);
-      });
-      marker.bindPopup(`<b>${inc.id}</b><br>${inc.location}<br>Severity: ${inc.severity_level}`);
-
-      // If selected incident is active, draw blurred privacy circle (~200m) & ambulance route
-      if (isSelected) {
-        if (inc.status === 'active') {
-          privacyCircle = L.circle([inc.lat, inc.lng], {
-            radius: 200,
-            color: '#7c3aed',
-            fillColor: '#7c3aed',
-            fillOpacity: 0.2,
-            weight: 2,
-            dashArray: '5, 5'
-          }).addTo(map);
-        }
-
-        if (inc.ambulance && inc.ambulance.route && inc.ambulance.route.length > 0) {
-          routePolyline = L.polyline(inc.ambulance.route, {
-            color: '#2563eb',
-            weight: 4,
-            dashArray: '6, 6'
-          }).addTo(map);
-        }
+    MapService.renderPins(incidents, volunteers, hospitals, selectedIncidentId, (id) => {
+      selectIncident(id);
+      if (window.innerWidth <= 768) {
+        switchMobileTab('detailPanel');
       }
     });
   }
@@ -158,7 +115,6 @@ document.addEventListener('DOMContentLoaded', () => {
       card.addEventListener('click', () => {
         const id = card.getAttribute('data-id');
         selectIncident(id);
-        // On mobile, switch to detail panel tab automatically
         if (window.innerWidth <= 768) {
           switchMobileTab('detailPanel');
         }
@@ -172,6 +128,21 @@ document.addEventListener('DOMContentLoaded', () => {
     renderIncidentList();
     renderMapPins();
     renderDetailPanel();
+
+    const inc = window.MOCK_DATA.incidents.find(i => i.id === id);
+    if (inc) {
+      const coords = [{ lat: inc.lat, lng: inc.lng }];
+      if (MapService.userLocation) {
+        coords.push({ lat: MapService.userLocation.lat, lng: MapService.userLocation.lng });
+      }
+      if (inc.ambulance && inc.ambulance.route) {
+        inc.ambulance.route.forEach(pt => coords.push({ lat: pt[0], lng: pt[1] }));
+      }
+      if (window.MOCK_DATA.hospitals) {
+        window.MOCK_DATA.hospitals.forEach(h => coords.push({ lat: h.lat, lng: h.lng }));
+      }
+      MapService.fitBounds(coords);
+    }
   }
 
   // Render Right Detail Panel
@@ -193,7 +164,6 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    // Build timeline HTML
     const timeline = inc.golden_hour_timeline || {};
     const timelineHtml = Object.keys(timeline).map(key => {
       const step = timeline[key];
@@ -206,10 +176,8 @@ document.addEventListener('DOMContentLoaded', () => {
       `;
     }).join('');
 
-    // Build factors HTML
     const factorsHtml = (inc.severity_factors || []).map(f => `<li>${f}</li>`).join('');
 
-    // Build SMS Fallback Payload
     const smsFormat = window.MOCK_DATA.sms_fallback_format || "CRASHLINK|lat:{lat}|lng:{lng}|sev:{sev}|ts:{ts}|uid:{uid}";
     const smsPayload = smsFormat
       .replace('{lat}', inc.lat)
@@ -218,7 +186,6 @@ document.addEventListener('DOMContentLoaded', () => {
       .replace('{timestamp}', Date.now())
       .replace('{userId}', inc.user.name.replace(/\s+/g, '_').toUpperCase());
 
-    // Build responders HTML
     const respondersHtml = (inc.responders || []).map(r => `
       <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.8rem; padding:4px 0; border-bottom:1px solid var(--border-color);">
         <span><b>${r.name}</b> (${r.role_tag})</span>
@@ -226,7 +193,6 @@ document.addEventListener('DOMContentLoaded', () => {
       </div>
     `).join('');
 
-    // Build hospital readiness HTML
     const readiness = inc.hospital.readiness || {};
 
     panel.innerHTML = `
@@ -238,7 +204,6 @@ document.addEventListener('DOMContentLoaded', () => {
         ${inc.status === 'active' ? `<button id="markResolvedBtn" class="btn btn-success btn-sm"><i data-lucide="check"></i> Mark Resolved</button>` : `<span class="sev-badge LOW">RESOLVED</span>`}
       </div>
 
-      <!-- 1. Golden-Hour Timeline Visual -->
       <div class="section-box">
         <h4><i data-lucide="clock" style="color:var(--primary);"></i> Golden-Hour Response Timeline (T+0s → T+120s)</h4>
         <div class="timeline-list">
@@ -246,13 +211,11 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       </div>
 
-      <!-- 2. False-Positive Filter Badge -->
       <div class="section-box">
         <h4><i data-lucide="shield-check" style="color:var(--sev-low);"></i> False-Positive Filter Status</h4>
         <p style="font-size:0.8rem;">Filter Result: <span class="sev-badge LOW">${inc.drop_filter_status || 'PASS'}</span> (Passed phone drop & pothole secondary collision guards).</p>
       </div>
 
-      <!-- 3. Severity Factors -->
       <div class="section-box">
         <h4><i data-lucide="sliders" style="color:var(--sev-high);"></i> Severity & Corridor Multipliers</h4>
         <ul style="font-size:0.8rem; padding-left:16px; display:flex; flex-direction:column; gap:4px; color:var(--text-muted);">
@@ -260,7 +223,6 @@ document.addEventListener('DOMContentLoaded', () => {
         </ul>
       </div>
 
-      <!-- 4. Victim Profile & Good Samaritan Note -->
       <div class="section-box">
         <h4><i data-lucide="user" style="color:var(--accent-purple);"></i> Victim Profile & Good Samaritan Protection</h4>
         <div style="font-size:0.8rem; display:flex; flex-direction:column; gap:4px;">
@@ -272,7 +234,6 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       </div>
 
-      <!-- 5. Sensor Telemetry Boxes -->
       <div class="section-box">
         <h4><i data-lucide="activity" style="color:var(--primary);"></i> Sensor Telemetry Summary</h4>
         <div class="telemetry-grid">
@@ -295,7 +256,6 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       </div>
 
-      <!-- 6. Low-Bandwidth SMS Fallback -->
       <div class="section-box">
         <h4><i data-lucide="message-square" style="color:var(--accent-blue);"></i> Low-Bandwidth SMS Fallback Payload</h4>
         <p style="font-size:0.75rem; color:var(--text-muted);">Compressed fallback string sent via GSM when cellular data is poor:</p>
@@ -303,7 +263,6 @@ document.addEventListener('DOMContentLoaded', () => {
         <button id="copySmsBtn" class="btn btn-outline btn-sm" style="margin-top:4px;"><i data-lucide="copy"></i> Copy SMS Fallback Payload</button>
       </div>
 
-      <!-- 7. Bystander Responders -->
       <div class="section-box">
         <h4><i data-lucide="users" style="color:var(--accent-purple);"></i> Multi-Hop Bystander Responders</h4>
         <div style="display:flex; flex-direction:column; gap:4px;">
@@ -311,7 +270,6 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       </div>
 
-      <!-- 8. Hospital Pre-Alert & Readiness Checklist -->
       <div class="section-box">
         <h4><i data-lucide="hospital" style="color:var(--accent-blue);"></i> Capability-Matched Hospital Pre-Alert</h4>
         <p style="font-size:0.8rem; font-weight:600;">${inc.hospital.name}</p>
@@ -328,7 +286,6 @@ document.addEventListener('DOMContentLoaded', () => {
         </button>
       </div>
 
-      <!-- 9. Ambulance Route & Handover PIN -->
       <div class="section-box">
         <h4><i data-lucide="truck" style="color:var(--primary);"></i> Pre-Ambulance Blind Spot Handover</h4>
         <div style="font-size:0.8rem; display:flex; flex-direction:column; gap:4px;">
@@ -337,7 +294,6 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       </div>
 
-      <!-- 10. Audit Log -->
       <div class="section-box">
         <h4><i data-lucide="file-text" style="color:var(--text-muted);"></i> Immutable Audit Trail</h4>
         <ul style="font-size:0.75rem; padding-left:16px; font-family:monospace; color:var(--text-muted); display:flex; flex-direction:column; gap:2px;">
@@ -348,7 +304,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (typeof lucide !== 'undefined') lucide.createIcons();
 
-    // Attach detail actions
     const markResolvedBtn = document.getElementById('markResolvedBtn');
     if (markResolvedBtn) {
       markResolvedBtn.addEventListener('click', () => {
@@ -391,15 +346,20 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // Simulate new crash button
+  // Simulate new crash button (with ~200m-600m jitter near live location)
   const simulateBtn = document.getElementById('simulateBtn');
   if (simulateBtn) {
     simulateBtn.addEventListener('click', () => {
+      const baseLat = MapService.userLocation ? MapService.userLocation.lat : 13.0067;
+      const baseLng = MapService.userLocation ? MapService.userLocation.lng : 80.2206;
+      const latJitter = (Math.random() - 0.5) * 0.005;
+      const lngJitter = (Math.random() - 0.5) * 0.005;
+
       const mockInc = {
         id: "INC-" + Math.floor(1060 + Math.random() * 900),
-        location: "Velachery Main Road, near Phoenix Mall, Chennai",
-        lat: 12.9810,
-        lng: 80.2180,
+        location: "Near Live Location / Corridor, Chennai",
+        lat: baseLat + latJitter,
+        lng: baseLng + lngJitter,
         time: "Just now",
         severity_level: "CRITICAL",
         severity_score: 94,
@@ -447,7 +407,7 @@ document.addEventListener('DOMContentLoaded', () => {
         ambulance: {
           unit: "AMB-05",
           eta: "4 min",
-          route: [[12.9810, 80.2180], [12.9900, 80.2220], [13.0000, 80.2280]],
+          route: [[baseLat + latJitter, baseLng + lngJitter], [baseLat + latJitter + 0.008, baseLng + lngJitter + 0.008], [baseLat + latJitter + 0.015, baseLng + lngJitter + 0.015]],
           handover_pin_expired: false
         },
         audit: [
@@ -458,8 +418,10 @@ document.addEventListener('DOMContentLoaded', () => {
       };
 
       window.MOCK_DATA.incidents.unshift(mockInc);
-      VoiceService.speak("Simulated crash created. Critical incident broadcasted.");
+      VoiceService.speak("Simulated crash created near live location. Critical incident broadcasted.");
       selectIncident(mockInc.id);
+      renderIncidentList();
+      renderMapPins();
       showToast("🚨 Simulated Crash Created Successfully!", "danger");
     });
   }
@@ -473,8 +435,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const targetEl = document.getElementById(targetId);
     if (targetEl) {
       targetEl.classList.add('mobile-active');
-      if (targetId === 'mapSection' && map) {
-        setTimeout(() => map.invalidateSize(), 150);
+      if (targetId === 'mapSection') {
+        setTimeout(() => {
+          if (MapService.mode === 'leaflet' && MapService.leafletMapInstance) {
+            MapService.leafletMapInstance.invalidateSize();
+          }
+        }, 150);
       }
     }
 

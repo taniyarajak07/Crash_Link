@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CrashLink v2 — Bystander Beacon & Volunteer Hub</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.2.0/dist/maplibre-gl.css" />
   <link rel="stylesheet" href="css/style.css" />
   <script src="https://unpkg.com/lucide@latest"></script>
 </head>
@@ -22,6 +23,28 @@
     </div>
 
     <div class="topbar-right">
+      <!-- Voice controls -->
+      <div class="voice-controls">
+        <select id="voiceLangSelect" class="select-lang" title="Voice Warning Language">
+          <option value="en-US">English (US)</option>
+          <option value="hi-IN">Hindi (हिन्दी)</option>
+          <option value="ta-IN">Tamil (தமிழ்)</option>
+          <option value="te-IN">Telugu (తెలుగు)</option>
+          <option value="kn-IN">Kannada (ಕನ್ನಡ)</option>
+          <option value="ml-IN">Malayalam (മലയാളം)</option>
+          <option value="bn-IN">Bengali (বাংলা)</option>
+          <option value="mr-IN">Marathi (मराठी)</option>
+          <option value="gu-IN">Gujarati (ગુજરાતી)</option>
+          <option value="pa-IN">Punjabi (ਪੰਜਾਬੀ)</option>
+          <option value="or-IN">Odia (ଓଡ଼ିଆ)</option>
+          <option value="as-IN">Assamese (অসমীয়া)</option>
+          <option value="ur-IN">Urdu (اردو)</option>
+        </select>
+        <button id="voiceMuteBtn" class="btn btn-outline btn-sm" title="Toggle Voice Alerts">
+          <i data-lucide="volume-2"></i> <span>Voice Active</span>
+        </button>
+      </div>
+
       <a href="index.html" class="btn btn-outline" title="Switch to Responder Hub">
         <i data-lucide="layout-dashboard"></i> <span>Responder Hub</span>
       </a>
@@ -79,7 +102,9 @@
     <!-- Nearest AED & First Aid Kit Card -->
     <div class="section-box">
       <h4><i data-lucide="cross"></i> Nearest Registered AED & Trauma Kit</h4>
-      <p style="font-size: 0.85rem;" id="nearestAedText">Guindy Metro Station Exit 2 (Distance: 320m) — Automated Defibrillator & Bleeding Control Pack available.</p>
+      <p style="font-size: 0.85rem;" id="nearestAedText">
+        Guindy Metro Station Exit 2 (Distance: 320m) — Automated Defibrillator & Bleeding Control Pack available.
+      </p>
     </div>
 
     <!-- Volunteer Profile & Skills -->
@@ -94,8 +119,11 @@
     </div>
   </div>
 
-  <!-- LEAFLET & LUCIDE -->
+  <!-- LEAFLET, MAPLIBRE & CORE JS -->
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/maplibre-gl@5.2.0/dist/maplibre-gl.js"></script>
+  <script src="js/mapConfig.js"></script>
+  <script src="js/mapService.js"></script>
   <script src="js/mockData.js"></script>
   <script src="js/theme.js"></script>
   <script src="js/auth.js"></script>

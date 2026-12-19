@@ -1,55 +1,135 @@
-// CrashLink Bystander Beacon & Scene Safety Gate Logic
+// CrashLink v2 Bystander Beacon & Scene Safety Gate Logic
+// Uses MapService (MapLibre+MapTiler / Google Maps / Leaflet fallback) + Live Geolocation
 document.addEventListener('DOMContentLoaded', () => {
   const user = AuthService.requireAuth();
   if (!user) return;
 
   AuthService.initHeaderProfile();
-  VoiceService.initUI();
+  if (typeof VoiceService !== 'undefined') VoiceService.initUI();
 
-  let map = null;
-  let incident = window.MOCK_DATA.incidents[0]; // Default to active CRITICAL INC-1042
+  let incident = (window.MOCK_DATA && window.MOCK_DATA.incidents && window.MOCK_DATA.incidents[0])
+    ? window.MOCK_DATA.incidents[0]
+    : {
+        id: 'INC-1042',
+        location: 'Anna Salai, near Guindy, Chennai',
+        lat: 13.0067,
+        lng: 80.2206,
+        severity_level: 'CRITICAL',
+        severity_score: 92,
+        audit: []
+      };
+
   let privacyStage = 'BLURRED'; // BLURRED -> EXACT
   let beaconAccepted = false;
+  let hasCenteredOnUser = false;
 
   function initBystanderMap() {
-    map = L.map('bystanderMap', { zoomControl: true }).setView([incident.lat, incident.lng], 14);
+    if (typeof MapService === 'undefined') {
+      console.error('MapService not loaded');
+      return;
+    }
 
-    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-    const tileUrl = isDark 
-      ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
-      : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
-
-    L.tileLayer(tileUrl, { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
-
-    renderMapLayers();
-  }
-
-  function renderMapLayers() {
-    if (!map) return;
-    map.eachLayer(layer => {
-      if (layer instanceof L.Marker || layer instanceof L.Circle || layer instanceof L.Polyline) {
-        map.removeLayer(layer);
+    MapService.init('bystanderMap', {
+      onReady: () => {
+        renderMapLayers();
+        if (MapService.recenterOnUser) MapService.recenterOnUser();
       }
     });
 
-    if (privacyStage === 'BLURRED') {
-      // Draw ~200m blurred privacy circle
-      L.circle([incident.lat, incident.lng], {
-        radius: 200,
-        color: '#7c3aed',
-        fillColor: '#7c3aed',
-        fillOpacity: 0.25,
-        weight: 2,
-        dashArray: '4, 4'
-      }).addTo(map).bindPopup('<b>Privacy Zone (~200m Blur)</b><br>Exact pin masked until Scene Safety Gate completed.');
-    } else {
-      // Exact pin
-      const exactIcon = L.divIcon({
-        className: 'custom-map-pin',
-        html: '<div style="background:#dc2626;color:#fff;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:2px solid #fff;font-weight:bold;font-size:12px;">🚨</div>',
-        iconSize: [32, 32]
+    // Live volunteer geolocation
+    if ('geolocation' in navigator) {
+      navigator.geolocation.watchPosition(
+        (pos) => {
+          const lat = pos.coords.latitude;
+          const lng = pos.coords.longitude;
+          const accuracy = Math.round(pos.coords.accuracy || 20);
+
+          if (typeof MapService.setUserLocation === 'function') {
+            MapService.setUserLocation(lat, lng, accuracy);
+          } else {
+            MapService.userLocation = { lat, lng, accuracy };
+          }
+
+          renderMapLayers();
+
+          if (!hasCenteredOnUser && typeof MapService.recenterOnUser === 'function') {
+            hasCenteredOnUser = true;
+            MapService.recenterOnUser();
+          }
+        },
+        (err) => {
+          console.warn('Bystander geolocation denied or unavailable:', err.message);
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 5000 }
+      );
+    }
+
+    // Theme switch
+    const themeToggleBtn = document.getElementById('themeToggleBtn');
+    if (themeToggleBtn) {
+      themeToggleBtn.addEventListener('click', () => {
+        setTimeout(() => {
+          const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+          if (typeof MapService.updateTheme === 'function') {
+            MapService.updateTheme(isDark);
+          }
+        }, 60);
       });
-      L.marker([incident.lat, incident.lng], { icon: exactIcon }).addTo(map).bindPopup(`<b>EXACT LOCATION:</b> ${incident.location}`).openPopup();
+    }
+  }
+
+  function renderMapLayers() {
+    if (typeof MapService === 'undefined') return;
+
+    // MapLibre (MapTiler) or Google Maps mode
+    if (MapService.mode === 'maplibre' || MapService.mode === 'google') {
+      if (typeof MapService.renderBystander === 'function') {
+        MapService.renderBystander(incident, privacyStage);
+      }
+      return;
+    }
+
+    // Leaflet fallback mode
+    if (MapService.mode === 'leaflet') {
+      if (typeof MapService.renderBystander === 'function') {
+        MapService.renderBystander(incident, privacyStage);
+      }
+
+      // When exact location is revealed, remove the ~200m purple blur circle on Leaflet
+      if (privacyStage === 'EXACT' && MapService.leafletPrivacyLayer) {
+        MapService.leafletPrivacyLayer.clearLayers();
+      }
+
+      // Make sure popup/label on exact incident is clear on Leaflet
+      if (privacyStage === 'EXACT' && MapService.leafletMapInstance) {
+        MapService.leafletMapInstance.eachLayer((layer) => {
+          if (layer instanceof L.Marker && layer.getLatLng &&
+              Math.abs(layer.getLatLng().lat - incident.lat) < 0.0001 &&
+              Math.abs(layer.getLatLng().lng - incident.lng) < 0.0001) {
+            layer.bindPopup(`<b>EXACT LOCATION:</b> ${incident.location}`).openPopup();
+          }
+        });
+      }
+    }
+  }
+
+  // Update incident header text in DOM
+  function populateIncidentHeader() {
+    const idEl = document.getElementById('bystanderIncId');
+    const sevEl = document.getElementById('bystanderSevBadge');
+    const locEl = document.getElementById('bystanderLocationText');
+    const payloadEl = document.getElementById('bystanderPayloadPreview');
+
+    if (idEl) idEl.textContent = incident.id;
+    if (sevEl) {
+      sevEl.textContent = `${incident.severity_level} (${incident.severity_score})`;
+      sevEl.className = `sev-badge ${incident.severity_level}`;
+    }
+    if (locEl && privacyStage === 'BLURRED') {
+      locEl.textContent = `Area: ${incident.location.split(',')[0]} Corridor (~200m Privacy Zone)`;
+    }
+    if (payloadEl) {
+      payloadEl.textContent = `Payload: CRASHLINK|lat:${incident.lat.toFixed(4)}|lng:${incident.lng.toFixed(4)}|sev:${incident.severity_level}|ts:${Math.floor(Date.now() / 1000)}|uid:VOLUNTEER`;
     }
   }
 
@@ -67,17 +147,22 @@ document.addEventListener('DOMContentLoaded', () => {
           <i data-lucide="shield-alert" style="color:var(--sev-critical); width:28px; height:28px;"></i>
           <h3>Mandatory Scene Safety Gate</h3>
         </div>
-        <p style="font-size: 0.8rem; color: var(--text-muted);">Before accepting this bystander beacon and revealing exact patient location, you must confirm personal safety:</p>
-        
+        <p style="font-size: 0.8rem; color: var(--text-muted);">
+          Before accepting this bystander beacon and revealing exact patient location, you must confirm personal safety:
+        </p>
+
         <div class="readiness-list" style="margin: 10px 0;">
           <label class="readiness-item">
-            <input type="checkbox" id="chkSafe" /> <strong>[ ] Scene safe</strong> (No active fire, live wires, or oncoming reckless traffic)
+            <input type="checkbox" id="chkSafe" />
+            <strong>[ ] Scene safe</strong> (No active fire, live wires, or oncoming reckless traffic)
           </label>
           <label class="readiness-item">
-            <input type="checkbox" id="chkTraffic" /> <strong>[ ] Traffic controlled</strong> (Hazard lights or cones placed)
+            <input type="checkbox" id="chkTraffic" />
+            <strong>[ ] Traffic controlled</strong> (Hazard lights or cones placed)
           </label>
           <label class="readiness-item">
-            <input type="checkbox" id="chkPpe" /> <strong>[ ] Gloves / PPE ready</strong> (Prevent blood-borne pathogen exposure)
+            <input type="checkbox" id="chkPpe" />
+            <strong>[ ] Gloves / PPE ready</strong> (Prevent blood-borne pathogen exposure)
           </label>
         </div>
 
@@ -122,43 +207,69 @@ document.addEventListener('DOMContentLoaded', () => {
       privacyStage = 'EXACT';
       renderMapLayers();
 
-      // Enable action buttons
-      document.getElementById('acceptBeaconBtn').textContent = '✅ Beacon Accepted';
-      document.getElementById('acceptBeaconBtn').setAttribute('disabled', 'true');
-      document.getElementById('onMyWayBtn').removeAttribute('disabled');
-      document.getElementById('onSceneBtn').removeAttribute('disabled');
-      document.getElementById('escalateBtn').removeAttribute('disabled');
+      const acceptBtn = document.getElementById('acceptBeaconBtn');
+      if (acceptBtn) {
+        acceptBtn.textContent = '✅ Beacon Accepted';
+        acceptBtn.setAttribute('disabled', 'true');
+      }
 
-      document.getElementById('bystanderLocationText').innerHTML = `📍 <b>EXACT LOCATION REVEALED:</b> ${incident.location}`;
-      VoiceService.speak("Scene safety confirmed. Exact crash location unlocked. Proceed with caution.");
-      showToast("🛡️ Safety Gate passed. Exact location revealed!", "success");
+      ['onMyWayBtn', 'onSceneBtn', 'escalateBtn'].forEach(id => {
+        const b = document.getElementById(id);
+        if (b) b.removeAttribute('disabled');
+      });
+
+      const locText = document.getElementById('bystanderLocationText');
+      if (locText) {
+        locText.innerHTML = `📍 <b>EXACT LOCATION REVEALED:</b> ${incident.location}`;
+      }
+
+      if (typeof VoiceService !== 'undefined') {
+        VoiceService.speak('Scene safety confirmed. Exact crash location unlocked. Proceed with caution.');
+      }
+      showToast('🛡️ Safety Gate passed. Exact location revealed!', 'success');
     });
   }
 
   // Button actions
-  document.getElementById('acceptBeaconBtn').addEventListener('click', () => {
-    openSafetyGateModal();
-  });
+  const acceptBeaconBtn = document.getElementById('acceptBeaconBtn');
+  if (acceptBeaconBtn) {
+    acceptBeaconBtn.addEventListener('click', () => {
+      openSafetyGateModal();
+    });
+  }
 
-  document.getElementById('onMyWayBtn').addEventListener('click', () => {
-    VoiceService.speak("Status updated: On my way to incident.");
-    showToast("navigation: Status updated to 'On my way'", "info");
-    document.getElementById('onMyWayBtn').classList.add('btn-primary');
-  });
+  const onMyWayBtn = document.getElementById('onMyWayBtn');
+  if (onMyWayBtn) {
+    onMyWayBtn.addEventListener('click', () => {
+      if (typeof VoiceService !== 'undefined') VoiceService.speak('Status updated: On my way to incident.');
+      showToast("Navigation: Status updated to 'On my way'", 'info');
+      onMyWayBtn.classList.add('btn-primary');
+    });
+  }
 
-  document.getElementById('onSceneBtn').addEventListener('click', () => {
-    VoiceService.speak("Status updated: On scene. Providing first aid.");
-    showToast("📍 Status updated to 'On scene'. Good Samaritan protection active.", "success");
-    document.getElementById('onSceneBtn').classList.add('btn-primary');
-  });
+  const onSceneBtn = document.getElementById('onSceneBtn');
+  if (onSceneBtn) {
+    onSceneBtn.addEventListener('click', () => {
+      if (typeof VoiceService !== 'undefined') VoiceService.speak('Status updated: On scene. Providing first aid.');
+      showToast("📍 Status updated to 'On scene'. Good Samaritan protection active.", 'success');
+      onSceneBtn.classList.add('btn-primary');
+    });
+  }
 
-  document.getElementById('escalateBtn').addEventListener('click', () => {
-    if (confirm('Escalate emergency! Do you need more advanced responders and expansion of broadcast radius (1km -> 3km)?')) {
-      VoiceService.speak("Escalation triggered. Expanding bystander beacon radius to 3 kilometers.");
-      showToast("🚨 ESCALATED: Broadcast radius expanded to 3km. Additional responders alerted.", "danger");
-      incident.audit.push("Bystander escalated beacon radius from 1km to 3km");
-    }
-  });
+  const escalateBtn = document.getElementById('escalateBtn');
+  if (escalateBtn) {
+    escalateBtn.addEventListener('click', () => {
+      if (confirm('Escalate emergency! Do you need more advanced responders and expansion of broadcast radius (1km -> 3km)?')) {
+        if (typeof VoiceService !== 'undefined') {
+          VoiceService.speak('Escalation triggered. Expanding bystander beacon radius to 3 kilometers.');
+        }
+        showToast('🚨 ESCALATED: Broadcast radius expanded to 3km. Additional responders alerted.', 'danger');
+        if (incident && Array.isArray(incident.audit)) {
+          incident.audit.push('Bystander escalated beacon radius from 1km to 3km');
+        }
+      }
+    });
+  }
 
   function showToast(message, type = 'info') {
     const toast = document.createElement('div');
@@ -172,5 +283,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }, 4000);
   }
 
+  populateIncidentHeader();
   initBystanderMap();
 });

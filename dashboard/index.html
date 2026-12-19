@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CrashLink v2 — Responder Hub & Emergency Coordination</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.2.0/dist/maplibre-gl.css" />
   <link rel="stylesheet" href="css/style.css" />
   <script src="https://unpkg.com/lucide@latest"></script>
 </head>
@@ -28,6 +29,16 @@
           <option value="en-US">English (US)</option>
           <option value="hi-IN">Hindi (हिन्दी)</option>
           <option value="ta-IN">Tamil (தமிழ்)</option>
+          <option value="te-IN">Telugu (తెలుగు)</option>
+          <option value="kn-IN">Kannada (ಕನ್ನಡ)</option>
+          <option value="ml-IN">Malayalam (മലയാളം)</option>
+          <option value="bn-IN">Bengali (বাংলা)</option>
+          <option value="mr-IN">Marathi (मराठी)</option>
+          <option value="gu-IN">Gujarati (ગુજરાતી)</option>
+          <option value="pa-IN">Punjabi (ਪੰਜਾਬੀ)</option>
+          <option value="or-IN">Odia (ଓଡ଼ିଆ)</option>
+          <option value="as-IN">Assamese (অসমীয়া)</option>
+          <option value="ur-IN">Urdu (اردو)</option>
         </select>
         <button id="voiceMuteBtn" class="btn btn-outline btn-sm" title="Toggle Voice Alerts">
           <i data-lucide="volume-2"></i> <span>Voice Active</span>
@@ -74,6 +85,14 @@
     <!-- CENTER: Map -->
     <section class="map-panel" id="mapSection">
       <div id="map"></div>
+      <div class="map-controls-overlay">
+        <button id="recenterMapBtn" class="btn btn-primary btn-sm" title="Recenter on Live Location">
+          <i data-lucide="navigation"></i> Recenter GPS
+        </button>
+        <button id="fitAllMapBtn" class="btn btn-outline btn-sm" title="Fit All Incidents & Responders">
+          <i data-lucide="maximize-2"></i> Fit All
+        </button>
+      </div>
       <div class="map-legend">
         <span><i class="dot critical"></i> Critical</span>
         <span><i class="dot high"></i> High</span>
@@ -109,8 +128,11 @@
     </button>
   </nav>
 
-  <!-- LEAFLET, LUCIDE & CORE JS -->
+  <!-- LEAFLET, MAPLIBRE, LUCIDE & CORE JS -->
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/maplibre-gl@5.2.0/dist/maplibre-gl.js"></script>
+  <script src="js/mapConfig.js"></script>
+  <script src="js/mapService.js"></script>
   <script src="js/mockData.js"></script>
   <script src="js/theme.js"></script>
   <script src="js/auth.js"></script>

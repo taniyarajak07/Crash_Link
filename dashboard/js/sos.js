@@ -113,11 +113,18 @@ const SosService = {
     // Otherwise PASS
     VoiceService.speak("Emergency dispatch initiated. Critical crash alert broadcasted.");
     
+    const baseLat = (typeof MapService !== 'undefined' && MapService.userLocation) ? MapService.userLocation.lat : 13.0067;
+    const baseLng = (typeof MapService !== 'undefined' && MapService.userLocation) ? MapService.userLocation.lng : 80.2206;
+    const latJitter = (Math.random() - 0.5) * 0.005;
+    const lngJitter = (Math.random() - 0.5) * 0.005;
+    const lat = baseLat + latJitter;
+    const lng = baseLng + lngJitter;
+
     const newInc = {
       id: "INC-" + Math.floor(1050 + Math.random() * 900),
-      location: "Mount Road, T. Nagar Junction, Chennai",
-      lat: 13.0418,
-      lng: 80.2341,
+      location: "Near Live Location / Corridor, Chennai",
+      lat: lat,
+      lng: lng,
       time: "Just now",
       severity_level: "CRITICAL",
       severity_score: 95,
@@ -171,9 +178,9 @@ const SosService = {
         unit: "AMB-03",
         eta: "5 min",
         route: [
-          [13.0418, 80.2341],
-          [13.0500, 80.2400],
-          [13.0650, 80.2550]
+          [lat, lng],
+          [lat + 0.008, lng + 0.008],
+          [lat + 0.015, lng + 0.015]
         ],
         handover_pin_expired: false
       },
