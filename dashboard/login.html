@@ -8,14 +8,63 @@
   <script src="https://unpkg.com/lucide@latest"></script>
 </head>
 <body class="login-body">
-  <div class="login-container">
-    <div class="login-card">
-      <div class="login-brand">
+  <!-- Topbar for Theme Toggle -->
+  <div class="login-topbar">
+    <div class="login-topbar-brand">
+      <i data-lucide="shield-alert"></i>
+      <span>CrashLink v2</span>
+    </div>
+    <button id="themeToggleBtn" class="btn btn-outline btn-sm" title="Toggle Light/Dark Mode">
+      <i data-lucide="moon"></i> <span id="themeLabel">Dark</span>
+    </button>
+  </div>
+
+  <div class="login-split-wrapper">
+    <!-- LEFT HERO PANEL -->
+    <div class="login-hero-panel">
+      <div class="hero-brand">
         <i data-lucide="shield-alert" class="brand-icon"></i>
         <h1>CrashLink</h1>
-        <span class="badge-demo">DEMO / TEST ONLY</span>
+        <span class="badge-demo">DEMO / TEST v2</span>
       </div>
-      <p class="login-subtitle">Pre-Ambulance Blind Spot & Multi-Hop Bystander Beacon MVP</p>
+      <p class="hero-tagline">Collapsing the Pre-Ambulance Blind Spot</p>
+
+      <div class="hero-features">
+        <div class="hero-feature-item">
+          <div class="feature-icon"><i data-lucide="zap"></i></div>
+          <div>
+            <strong>Golden-Hour Relay</strong>
+            <span>Automated T+0 impact detection & continuous emergency telemetry.</span>
+          </div>
+        </div>
+        <div class="hero-feature-item">
+          <div class="feature-icon"><i data-lucide="users"></i></div>
+          <div>
+            <strong>Multi-Hop Bystander Beacon</strong>
+            <span>Crowdsourced first-aid with mandatory Scene Safety Gate & privacy blur.</span>
+          </div>
+        </div>
+        <div class="hero-feature-item">
+          <div class="feature-icon"><i data-lucide="activity"></i></div>
+          <div>
+            <strong>Capability-Matched Hospital Pre-Alert</strong>
+            <span>Direct trauma bay & CT standby dispatch before ambulance arrival.</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="hero-samaritan">
+        <i data-lucide="shield-check"></i>
+        <span>Protected under Good Samaritan Law. Instant life-saving emergency coordination.</span>
+      </div>
+    </div>
+
+    <!-- RIGHT PANEL: LOGIN FORM -->
+    <div class="login-form-panel">
+      <div class="form-panel-header">
+        <h2>Responder & Volunteer Portal</h2>
+        <p class="login-subtitle">Enter your credentials or launch quick demo mode.</p>
+      </div>
 
       <form id="loginForm" class="login-form">
         <div class="form-group">
@@ -60,12 +109,6 @@
     </div>
   </div>
 
-  <div class="auth-footer-theme">
-    <button id="themeToggleBtn" class="btn btn-outline" title="Toggle Light/Dark Mode">
-      <i data-lucide="moon"></i> <span id="themeLabel">Dark Mode</span>
-    </button>
-  </div>
-
   <script src="js/theme.js"></script>
   <script>
     lucide.createIcons();
@@ -89,9 +132,12 @@
       handleLogin('Dr. Ramesh (Dispatcher)', '+91 99999 88888', 'Responder/Hospital', 'index.html');
     });
 
-    document.getElementById('quickBystanderBtn').addEventListener('click', () => {
-      handleLogin('Volunteer Ravi', '+91 99000 11111', 'Bystander Volunteer', 'bystander.html');
-    });
+    const quickBystanderBtn = document.getElementById('quickBystanderBtn') || document.getElementById('quickDemoBtn');
+    if (quickBystanderBtn) {
+      quickBystanderBtn.addEventListener('click', () => {
+        handleLogin('Volunteer Ravi', '+91 99000 11111', 'Bystander Volunteer', 'bystander.html');
+      });
+    }
 
     const existing = localStorage.getItem('crashlink_user');
     if (existing) {
